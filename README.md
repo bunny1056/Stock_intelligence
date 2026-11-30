@@ -4,6 +4,8 @@ Ask questions across the annual reports, earnings-call transcripts and investor 
 
 Built with Streamlit, LangChain, FAISS and OpenAI. Live market data comes from Yahoo Finance.
 
+**Design:** [Figma file](https://www.figma.com/design/eSi6bl8n4htb0dfnnhuodV)
+
 ## Features
 
 - **Research Q&A**: chat with the filings. Filter by company, document type and topic (growth / margins / risks). Every answer lists its sources with page numbers and text snippets, plus retrieval and generation timings.
