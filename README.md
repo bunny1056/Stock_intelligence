@@ -4,12 +4,14 @@ Ask questions across the annual reports, earnings-call transcripts and investor 
 
 Built with Streamlit, LangChain, FAISS and OpenAI. Live market data comes from Yahoo Finance.
 
+**Design:** [Figma file](https://www.figma.com/design/eSi6bl8n4htb0dfnnhuodV)
+
 ## Features
 
-- **Research Q&A** – chat with the filings. Filter by company, document type and topic (growth / margins / risks). Every answer lists its sources with page numbers and text snippets, plus retrieval and generation timings.
-- **Compare companies** – pick 2–5 companies (or a sector preset). Evidence is retrieved evenly per company so one report cannot dominate, and the answer comes back as a comparison table.
-- **Dashboard** – live valuation and profitability metrics, relative price performance and annual revenue/profit from Yahoo Finance. If live data is unavailable the app says so and falls back to clearly labelled placeholder values.
-- **Corpus view** – what is indexed: documents, pages, chunks by company and by topic.
+- **Research Q&A**: chat with the filings. Filter by company, document type and topic (growth / margins / risks). Every answer lists its sources with page numbers and text snippets, plus retrieval and generation timings.
+- **Compare**: pick 2 to 5 companies. Evidence is retrieved evenly per company so one report cannot dominate, and the answer comes back as a comparison table.
+- **Dashboard**: live valuation and profitability metrics, relative price performance and annual revenue/profit from Yahoo Finance. If live data is unavailable the app says so and falls back to clearly labelled placeholder values.
+- **Corpus view**: what is indexed: documents, pages, chunks by company and by topic.
 - Robust ingestion: skips unreadable PDFs and blank pages, batches embedding calls, writes index statistics, supports `--dry-run`.
 - Tests (pytest, no network or API key needed), ruff, GitHub Actions CI and a Dockerfile.
 
@@ -66,7 +68,7 @@ Each chunk carries `company`, `sector`, `doc_type`, `period`, `source`, `page` a
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | – | Required for indexing and answering |
+| `OPENAI_API_KEY` | none | Required for indexing and answering |
 | `CHAT_MODEL` | `gpt-4o-mini` | Answer model |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | Embedding model |
 | `REPORT_DIR` | `data/reports` | Where PDFs live |

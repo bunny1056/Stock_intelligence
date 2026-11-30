@@ -19,15 +19,7 @@ st.set_page_config(page_title="Stock Research Intelligence", page_icon="📈", l
 
 LABEL = {t: f"{c['name']} ({t})" for t, c in config.COMPANIES.items()}
 TOPIC_OPTIONS = {"All topics": None, "Growth": "growth", "Margins": "margin", "Risks": "risk"}
-EXAMPLES = [
-    "What are the main risks the company flags in its latest annual report?",
-    "How did management describe demand and growth outlook?",
-    "What drove changes in operating margin?",
-]
-DISCLAIMER = (
-    "AI-generated from company filings; it can contain errors, so check answers against the cited pages. "
-    "Market data comes from Yahoo Finance and may be delayed. Not investment advice."
-)
+DISCLAIMER = "AI answers can be wrong. Check the cited pages. Not investment advice."
 
 
 # ----------------------------------------------------------------------------- cached resources
@@ -79,7 +71,7 @@ def render_sources(sources) -> None:
     with st.expander(f"📎 {len(sources)} sources"):
         for s in sources:
             topics = f" · _{', '.join(s.topics)}_" if s.topics else ""
-            st.markdown(f"**[{s.n}] {config.COMPANIES.get(s.company, {}).get('name', s.company)}** — "
+            st.markdown(f"**[{s.n}] {config.COMPANIES.get(s.company, {}).get('name', s.company)}**: "
                         f"{s.document}, p.{s.page}{topics}")
             st.caption(s.snippet)
 
@@ -110,56 +102,49 @@ stats = load_stats()
 
 with st.sidebar:
     st.title("📈 Stock Research")
-    st.caption("Ask questions across annual reports, earnings calls and investor decks.")
-    st.divider()
     if rag_error:
         st.warning(rag_error)
     elif stats:
         c1, c2 = st.columns(2)
         c1.metric("Documents", stats["documents"])
         c2.metric("Chunks", f"{stats['chunks']:,}")
-        st.caption(f"Index built {stats['built_at'].replace('T', ' ')} UTC")
-    else:
-        st.success("Index loaded.")
     if not os.getenv("OPENAI_API_KEY"):
-        st.error("OPENAI_API_KEY is not set. Copy `.env.example` to `.env` and add your key.")
-    st.divider()
+        st.error("Set OPENAI_API_KEY in your .env file.")
     st.caption(DISCLAIMER)
 
-st.title("Stock Research Intelligence")
+st.title("Stock Research")
 
-tab_qa, tab_cmp, tab_dash, tab_corpus = st.tabs(
-    ["💬 Research Q&A", "⚖️ Compare companies", "📊 Dashboard", "📚 Corpus"]
-)
+tab_qa, tab_cmp, tab_dash, tab_corpus = st.tabs(["💬 Ask", "⚖️ Compare", "📊 Dashboard", "📚 Corpus"])
 
-# ----------------------------------------------------------------------------- Q&A
+# ----------------------------------------------------------------------------- Ask
 
 with tab_qa:
-    st.subheader("Ask anything across the filings")
-    f1, f2, f3 = st.columns([2, 1, 2])
-    qa_companies = f1.multiselect("Companies (blank = all)", config.TICKERS, format_func=LABEL.get, key="qa_co")
+    f1, f2, f3 = st.columns(3)
+    qa_companies = f1.multiselect(
+        "Company", config.TICKERS, format_func=LABEL.get, placeholder="Select a company", key="qa_co"
+    )
     qa_topic = TOPIC_OPTIONS[f2.selectbox("Focus", list(TOPIC_OPTIONS), key="qa_topic")]
     qa_docs = f3.multiselect(
-        "Document types (blank = all)", list(config.DOC_TYPE_LABELS),
-        format_func=config.DOC_TYPE_LABELS.get, key="qa_docs",
+        "Document", list(config.DOC_TYPE_LABELS), format_func=config.DOC_TYPE_LABELS.get,
+        placeholder="Select a type", key="qa_docs",
     )
-    qa_k = st.slider("Passages to retrieve", 3, 12, 6, key="qa_k")
+    qa_k = 6
+    with st.expander("More options"):
+        qa_k = st.slider("Passages to retrieve", 3, 12, 6, key="qa_k")
 
     history = st.session_state.setdefault("history", [])
     for role, payload in history:
         with st.chat_message(role):
             render_answer(payload) if role == "assistant" else st.markdown(payload)
-    if not history:
-        st.caption("Try: " + " · ".join(f"_{e}_" for e in EXAMPLES))
 
-    question = st.chat_input("Ask about growth, margins, risks…", disabled=rag is None)
+    question = st.chat_input("Ask about growth, margins or risks", disabled=rag is None)
     if question:
         history.append(("user", question))
         with st.chat_message("user"):
             st.markdown(question)
         with st.chat_message("assistant"):
             try:
-                with st.spinner("Searching filings…"):
+                with st.spinner("Searching filings"):
                     answer = rag.ask(
                         question, companies=qa_companies or None, doc_types=qa_docs or None,
                         topic=qa_topic, k=qa_k,
@@ -170,119 +155,98 @@ with tab_qa:
             else:
                 render_answer(answer)
                 history.append(("assistant", answer))
-    if history and st.button("Clear conversation"):
+    if history and st.button("Clear chat"):
         st.session_state["history"] = []
         st.rerun()
 
 # ----------------------------------------------------------------------------- Compare
 
 with tab_cmp:
-    st.subheader("Cross-company analysis")
-    c1, c2 = st.columns([1, 2])
-    preset = c1.selectbox("Sector preset", ["Custom"] + config.SECTORS)
-    if preset == "Custom":
-        default = config.TICKERS[:2]
-    else:
-        default = [t for t in config.TICKERS if config.COMPANIES[t]["sector"] == preset]
-    cmp_companies = c2.multiselect(
-        "Companies (2–5)", config.TICKERS, default=default[:5], format_func=LABEL.get,
-        max_selections=5, key=f"cmp_co_{preset}",
+    cmp_companies = st.multiselect(
+        "Companies", config.TICKERS, format_func=LABEL.get, max_selections=5,
+        placeholder="Select 2 to 5 companies", key="cmp_co",
     )
-    c3, c4 = st.columns(2)
-    cmp_topic = TOPIC_OPTIONS[c3.selectbox("Focus", list(TOPIC_OPTIONS), key="cmp_topic")]
-    cmp_k = c4.slider("Passages per company", 2, 8, 4)
-    cmp_question = st.text_area(
-        "Comparison question",
-        "Compare revenue growth, operating margin trends and the main risks flagged.",
-    )
+    c1, c2 = st.columns(2)
+    cmp_topic = TOPIC_OPTIONS[c1.selectbox("Focus", list(TOPIC_OPTIONS), key="cmp_topic")]
+    cmp_k = c2.select_slider("Depth", options=[2, 4, 6, 8], value=4, help="Passages per company")
+    cmp_question = st.text_input("Question", placeholder="Compare growth, margins and risks")
     ready = rag is not None and len(cmp_companies) >= 2
-    if st.button("Run comparison", type="primary", disabled=not ready):
+    if st.button("Compare", type="primary", disabled=not ready):
         try:
-            with st.spinner("Retrieving evidence for each company…"):
-                result = rag.compare(cmp_question, cmp_companies, k_per_company=cmp_k, topic=cmp_topic)
+            with st.spinner("Comparing"):
+                result = rag.compare(
+                    cmp_question or "Compare growth, margins and risks.",
+                    cmp_companies, k_per_company=cmp_k, topic=cmp_topic,
+                )
         except Exception as exc:  # noqa: BLE001
             show_failure(exc)
         else:
             render_answer(result)
-    elif len(cmp_companies) < 2:
-        st.info("Pick at least two companies to compare.")
 
 # ----------------------------------------------------------------------------- Dashboard
 
 with tab_dash:
-    st.subheader("Financial metrics")
-    d1, d2 = st.columns([2, 1])
-    sectors = d1.multiselect("Sectors", config.SECTORS, default=config.SECTORS)
-    period = d2.selectbox("Price period", ["6mo", "1y", "2y", "5y"], index=1)
-    tickers = tuple(t for t in config.TICKERS if config.COMPANIES[t]["sector"] in sectors)
+    d1, d2 = st.columns([3, 1])
+    picked = d1.multiselect(
+        "Companies", config.TICKERS, format_func=LABEL.get, placeholder="Select a company", key="dash_co"
+    )
+    period = d2.selectbox("Period", ["6mo", "1y", "2y", "5y"], index=1)
+    tickers = tuple(picked)
 
-    if not tickers:
-        st.info("Select at least one sector.")
-    else:
+    if tickers:
         table, source = cached_metrics(tickers)
         if source == "sample":
-            st.warning(
-                "Live market data could not be fetched, so the table below shows **illustrative placeholder "
-                "values that are not sourced from company filings**. Do not rely on them."
-            )
+            st.warning("Live data unavailable. Showing unsourced placeholder values.")
         st.dataframe(table, hide_index=True, width="stretch")
 
         numeric = [c for c in table.columns if c not in financial_data.ID_COLUMNS and table[c].notna().any()]
         if numeric:
             default_metric = numeric.index("ROE (%)") if "ROE (%)" in numeric else 0
-            metric = st.selectbox("Compare metric", numeric, index=default_metric)
+            metric = st.selectbox("Metric", numeric, index=default_metric)
             chart_data = table.dropna(subset=[metric]).sort_values(metric, ascending=False)
             fig = px.bar(chart_data, x="Ticker", y=metric, color="Sector", text_auto=".1f", hover_data=["Company"])
-            fig.update_layout(height=380, margin={"t": 20, "b": 10})
+            fig.update_layout(height=340, margin={"t": 20, "b": 10})
             st.plotly_chart(fig, width="stretch")
 
         if source == "live":
             prices = cached_prices(tickers, period)
-            if prices.empty:
-                st.info("Price history is unavailable right now.")
-            else:
-                st.markdown("**Relative price performance** (rebased to 100)")
-                fig = px.line(prices, labels={"value": "Index (start = 100)", "variable": "Ticker"})
-                fig.update_layout(height=380, margin={"t": 10, "b": 10})
+            if not prices.empty:
+                fig = px.line(prices, labels={"value": "Price index", "variable": "Ticker"})
+                fig.update_layout(height=340, margin={"t": 10, "b": 10})
                 st.plotly_chart(fig, width="stretch")
-
-            st.markdown("**Annual revenue & profit**")
-            fin_ticker = st.selectbox("Company", list(tickers), format_func=LABEL.get)
-            fin = cached_financials(fin_ticker)
-            if fin.empty:
-                st.info("No annual statements available for this company.")
-            else:
-                left, right = st.columns([2, 1])
-                fig = px.bar(fin.reset_index(names="Year"), x="Year",
-                             y=["Revenue (₹ Cr)", "Net Income (₹ Cr)"], barmode="group")
-                fig.update_layout(height=340, margin={"t": 10, "b": 10}, legend_title=None)
-                left.plotly_chart(fig, width="stretch")
-                right.dataframe(fin, width="stretch")
-        st.caption("Market data: Yahoo Finance via yfinance (may be delayed). Cross-check headline numbers "
-                   "with the filings in the Q&A tab.")
+            with st.expander("Annual revenue and profit"):
+                fin_ticker = st.selectbox("Company", list(tickers), format_func=LABEL.get, key="fin_co")
+                fin = cached_financials(fin_ticker)
+                if fin.empty:
+                    st.caption("No annual data available.")
+                else:
+                    fig = px.bar(fin.reset_index(names="Year"), x="Year",
+                                 y=["Revenue (₹ Cr)", "Net Income (₹ Cr)"], barmode="group")
+                    fig.update_layout(height=300, margin={"t": 10, "b": 10}, legend_title=None)
+                    st.plotly_chart(fig, width="stretch")
+    else:
+        st.caption("Select a company to see its metrics.")
 
 # ----------------------------------------------------------------------------- Corpus
 
 with tab_corpus:
-    st.subheader("Document corpus")
     if not stats:
-        st.info("No index statistics yet. Run `python ingest.py` after adding reports to `data/reports/`.")
+        st.caption("Nothing indexed yet. Run `python ingest.py`.")
     else:
         a, b, c = st.columns(3)
         a.metric("Documents", stats["documents"])
-        b.metric("Indexed pages", f"{stats['pages']:,}")
+        b.metric("Pages", f"{stats['pages']:,}")
         c.metric("Chunks", f"{stats['chunks']:,}")
 
-        x, y = st.columns(2)
-        per_company = pd.Series(stats["chunks_per_company"], name="Chunks").rename_axis("Company").reset_index()
-        x.plotly_chart(px.bar(per_company, x="Company", y="Chunks", title="Chunks by company")
-                       .update_layout(height=300, margin={"t": 40, "b": 10}), width="stretch")
-        per_topic = pd.Series(stats["chunks_per_topic"], name="Chunks").rename_axis("Topic").reset_index()
-        y.plotly_chart(px.bar(per_topic, x="Topic", y="Chunks", title="Chunks by topic tag")
-                       .update_layout(height=300, margin={"t": 40, "b": 10}), width="stretch")
-
-        rows = [
-            {"Company": key.split("/")[0], "File": key.split("/", 1)[1], "Indexed pages": pages}
-            for key, pages in sorted(stats["pages_per_document"].items())
-        ]
-        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        indexed = sorted(stats["chunks_per_company"])
+        company = st.selectbox(
+            "Company", indexed, index=None, format_func=lambda t: LABEL.get(t, t), placeholder="Select a company"
+        )
+        if company:
+            rows = [
+                {"File": key.split("/", 1)[1], "Pages": pages}
+                for key, pages in sorted(stats["pages_per_document"].items())
+                if key.split("/")[0] == company
+            ]
+            st.metric("Chunks", f"{stats['chunks_per_company'][company]:,}")
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
